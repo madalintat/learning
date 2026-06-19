@@ -1,0 +1,107 @@
+#!/usr/bin/env bash
+# learn — the engine for my learning system.
+# Makes the two habits mechanical instead of willpower-dependent.
+#
+#   ./learn log        scaffold + open today's log entry
+#   ./learn status     streak, day count, current phase
+#   ./learn syllabus   every "confused me" note, auto-compiled into a to-do list
+#   ./learn next       what to do right now in the current phase
+#
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+LOG_DIR="$ROOT/log"
+EDITOR_CMD="${EDITOR:-vi}"
+START_DATE="2026-06-19"
+
+today() { date +%F; }
+day_index() { echo $(( ( $(date -d "$(today)" +%s) - $(date -d "$START_DATE" +%s) ) / 86400 )); }
+week_index() { echo $(( $(day_index) / 7 + 1 )); }
+
+phase_for_week() {
+  local w=$1
+  if   (( w <= 8 ));  then echo "Phase 1 · CS fundamentals (Nand2Tetris + shell in C)"
+  elif (( w <= 16 )); then echo "Phase 2 · Systems (C → Rust)"
+  elif (( w <= 26 )); then echo "Phase 3 · AI (Karpathy → fast.ai)"
+  else echo "post-plan — keep shipping"
+  fi
+}
+
+cmd_log() {
+  local f="$LOG_DIR/$(today).md"
+  if [[ ! -f "$f" ]]; then
+    cat > "$f" <<EOF
+# $(today)
+
+**Built:**
+
+**Confused me:**
+
+**One layer down:**
+EOF
+    echo "→ created $f"
+  fi
+  "$EDITOR_CMD" "$f"
+}
+
+cmd_status() {
+  local sessions streak d week
+  sessions=$(find "$LOG_DIR" -maxdepth 1 -name '20*.md' 2>/dev/null | wc -l | tr -d ' ')
+  streak=0; d=$(today)
+  while [[ -f "$LOG_DIR/$d.md" ]]; do streak=$((streak+1)); d=$(date -d "$d - 1 day" +%F); done
+  week=$(week_index)
+  echo "📅 day $(day_index) of the journey   (week $week)"
+  echo "🔥 streak: $streak day(s) in a row"
+  echo "📓 sessions logged: $sessions"
+  echo "🎯 $(phase_for_week "$week")"
+}
+
+cmd_syllabus() {
+  echo "Your confusions = your syllabus. Pick ONE per week and go a layer down."
+  echo "---------------------------------------------------------------------"
+  local found=0 f date line
+  for f in $(ls "$LOG_DIR"/20*.md 2>/dev/null | sort); do
+    date=$(basename "$f" .md)
+    line=$(grep -m1 "Confused me:" "$f" | sed 's/.*Confused me:\*\*//' | sed 's/^[[:space:]]*//')
+    if [[ -n "$line" ]]; then echo "  ☐ [$date] $line"; found=1; fi
+  done
+  (( found == 0 )) && echo "  (nothing yet — run ./learn log after a session)"
+}
+
+cmd_next() {
+  local week; week=$(week_index)
+  echo "$(phase_for_week "$week")"
+  echo
+  if   (( week <= 8 )); then
+    echo "  • Primary (6h): next Nand2Tetris project — https://www.nand2tetris.org/"
+    echo "  • Build  (3h): phase-1-fundamentals/shell-in-c  →  make && ./shell"
+    echo "  • Warm   (1h): Karpathy micrograd — https://karpathy.ai/zero-to-hero.html"
+  elif (( week <= 16 )); then
+    echo "  • Primary (6h): CodeCrafters track in C, then rebuild it in Rust"
+    echo "  • Read   : The Rust Book, just-in-time — https://doc.rust-lang.org/book/"
+    echo "  • Warm   (1h): Nand2Tetris projects 7–12 (VM + compiler)"
+  elif (( week <= 26 )); then
+    echo "  • Primary (6h): Karpathy Zero-to-Hero → build your own GPT"
+    echo "  • Applied: fast.ai — https://www.fast.ai/"
+    echo "  • Warm   (1h): a hard Rust/systems kata so it doesn't atrophy"
+  else
+    echo "  • Plan's done. Pick a real project bigger than you and ship it."
+  fi
+  echo
+  echo "Rule: this session ends with something that EXISTS. Then: ./learn log"
+}
+
+case "${1:-help}" in
+  log)               cmd_log ;;
+  status|st)         cmd_status ;;
+  syllabus|todo)     cmd_syllabus ;;
+  next)              cmd_next ;;
+  *)
+    echo "learn — run my learning system"
+    echo
+    echo "  ./learn log        scaffold + open today's log entry"
+    echo "  ./learn status     streak, day count, current phase"
+    echo "  ./learn syllabus   every 'confused me' note as a to-do list"
+    echo "  ./learn next       what to work on right now"
+    ;;
+esac
