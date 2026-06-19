@@ -1,0 +1,19 @@
+# build artifacts
+target/
+build/
+*.o
+*.out
+a.out
+
+# python
+__pycache__/
+*.pyc
+.venv/
+venv/
+.ipynb_checkpoints/
+
+# env / editor
+.env
+.DS_Store
+.idea/
+.vscode/
